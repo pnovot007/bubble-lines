@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bubble Lines</title>
+<script src="config.js"></script>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --panel: #16213e;
+    --cell: #0f3460;
+    --cell-hover: #164a8a;
+    --cell-selected: #e94560;
+    --score: #ffd700;
+    --button: #e94560;
+    --button-hover: #ff5c77;
+    --cell-size: 52px;
+    --gap: 4px;
+    /* banner */
+    --banner-overlay:    rgba(10, 10, 30, .82);
+    --banner-bg-from:    #1a1a3e;
+    --banner-bg-to:      #2d0a1e;
+    --banner-color:      #e94560;
+    --banner-score:      #ffd700;
+    --banner-glow-near:  rgba(233, 69, 96, .5);
+    --banner-glow-far:   rgba(233, 69, 96, .3);
+    --banner-glow-text1: rgba(233, 69, 96, .8);
+    --banner-glow-text2: rgba(233, 69, 96, .4);
+    --banner-glow-pulse: rgba(233, 69, 96, 1);
+    --banner-glow-puls2: rgba(233, 69, 96, .7);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: #eee;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 20px;
+  }
+  h1 { margin-bottom: 12px; font-weight: 600; letter-spacing: 2px; }
+  #hud {
+    display: flex;
+    gap: 24px;
+    margin-bottom: 12px;
+    font-size: 18px;
+    align-items: center;
+  }
+  #hud span { color: var(--score); font-weight: bold; }
+  #size-picker {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    color: #aaa;
+  }
+  #size-picker select {
+    background: var(--panel);
+    color: #eee;
+    border: 1px solid #334;
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 14px;
+    cursor: pointer;
+    outline: none;
+  }
+  #size-picker select:hover { border-color: var(--button); }
+  #next {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+    align-items: center;
+  }
+  #next .label { font-size: 14px; color: #aaa; }
+  .preview {
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    background-size: cover;
+  }
+  #board {
+    position: relative;      /* anchor for the travelling bubble */
+    display: grid;
+    grid-template-columns: repeat(var(--board-cells), var(--cell-size));
+    grid-template-rows: repeat(var(--board-cells), var(--cell-size));
+    gap: var(--gap);
+    background: var(--panel);
+    padding: 10px;
+    border-radius: 12px;
+  }
+  .cell {
+    background: var(--cell);
+    border-radius: 8px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background .15s;
+  }
+  .cell:hover { background: var(--cell-hover); }
+  .bubble {
+    width: calc(var(--cell-size) - 12px);
+    height: calc(var(--cell-size) - 12px);
+    border-radius: 50%;
+    background-size: cover;
+    animation: pop .18s ease-out;
+  }
+  /* The bubble that physically travels across the board */
+  .bubble-traveller {
+    position: absolute;
+    width: calc(var(--cell-size) - 12px);
+    height: calc(var(--cell-size) - 12px);
+    border-radius: 50%;
+    background-size: cover;
+    pointer-events: none;
+    z-index: 5;
+    /* transition is set dynamically per step */
+  }
+  @keyframes pop {
+    0% { transform: scale(0); }
+    70% { transform: scale(1.15); }
+    100% { transform: scale(1); }
+  }
+  .bubble.selected {
+    animation: squeeze .5s ease-in-out infinite;
+  }
+  @keyframes squeeze {
+    0%   { transform: scale(1,    1);    }
+    20%  { transform: scale(0.78, 1.22); }
+    40%  { transform: scale(1.18, 0.82); }
+    60%  { transform: scale(0.88, 1.12); }
+    80%  { transform: scale(1.06, 0.94); }
+    100% { transform: scale(1,    1);    }
+  }
+  #overlay {
+    position: fixed; inset: 0;
+    background: var(--banner-overlay);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 20px;
+    z-index: 10;
+  }
+  #overlay.show { display: flex; animation: fadeIn .4s ease; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  #banner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    background: linear-gradient(135deg, var(--banner-bg-from), var(--banner-bg-to));
+    border: 2px solid var(--banner-color);
+    border-radius: 20px;
+    padding: 36px 56px;
+    box-shadow: 0 0 60px var(--banner-glow-near), 0 0 20px var(--banner-glow-far);
+    animation: bannerPop .45s cubic-bezier(.17,.89,.32,1.28);
+  }
+  @keyframes bannerPop {
+    0%   { transform: scale(.4); opacity: 0; }
+    100% { transform: scale(1);  opacity: 1; }
+  }
+  #banner .banner-title {
+    font-size: 48px;
+    font-weight: 700;
+    letter-spacing: 4px;
+    color: var(--banner-color);
+    text-shadow: 0 0 20px var(--banner-glow-text1), 0 0 40px var(--banner-glow-text2);
+    animation: glowPulse 1.5s ease-in-out infinite;
+  }
+  @keyframes glowPulse {
+    0%, 100% { text-shadow: 0 0 20px var(--banner-glow-text1), 0 0 40px var(--banner-glow-text2); }
+    50%       { text-shadow: 0 0 30px var(--banner-glow-pulse), 0 0 60px var(--banner-glow-puls2); }
+  }
+  #banner .banner-score-label {
+    font-size: 15px;
+    color: #aaa;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  #banner .banner-score {
+    font-size: 56px;
+    font-weight: 800;
+    color: var(--banner-score);
+    text-shadow: 0 0 16px var(--banner-glow-text1);
+  }
+  #banner .banner-best {
+    font-size: 14px;
+    color: #aaa;
+  }
+  #banner .banner-best span { color: #ffd700; font-weight: bold; }
+
+  #score-el {
+    transition: transform .15s, color .15s;
+  }
+  #score-el.score-pop {
+    animation: scorePop .35s ease-out;
+  }
+  @keyframes scorePop {
+    0%   { transform: scale(1);    color: var(--score); }
+    40%  { transform: scale(1.55); color: #fff; }
+    100% { transform: scale(1);    color: var(--score); }
+  }
+
+  /* ── Size-change confirmation dialog ── */
+  #confirm-overlay {
+    position: fixed; inset: 0;
+    background: rgba(10, 10, 30, .75);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+  }
+  #confirm-overlay.show { display: flex; animation: fadeIn .2s ease; }
+  #confirm-box {
+    background: var(--panel);
+    border: 1px solid #334;
+    border-radius: 16px;
+    padding: 28px 36px;
+    max-width: 340px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    box-shadow: 0 8px 40px rgba(0,0,0,.6);
+  }
+  #confirm-box p { font-size: 15px; line-height: 1.5; color: #ccc; }
+  #confirm-box p strong { color: #eee; }
+  #confirm-box .btn-row { display: flex; gap: 10px; justify-content: center; }
+  #confirm-box .btn-cancel {
+    background: #2a2a4a; color: #aaa;
+  }
+  #confirm-box .btn-cancel:hover { background: #3a3a5a; color: #eee; }
+
+  button {
+    padding: 10px 24px;
+    font-size: 16px;
+    border: none;
+    border-radius: 8px;
+    background: var(--button);
+    color: white;
+    cursor: pointer;
+  }
+  button:hover { background: var(--button-hover); }
+</style>
+</head>
+<body>
+<h1 id="title"></h1>
+<div id="hud">
+  Score: <span id="score-el">0</span>
+  <span id="bestWrap" style="display:none">| Best: <span id="best">0</span></span>
+  <span id="size-picker" style="display:none">
+    Board:
+    <select id="size-select" onchange="onSizeChange(this)"></select>
+  </span>
+</div>
+<div id="next">
+  <div class="label">Next:</div>
+  <div class="preview" id="p1"></div>
+  <div class="preview" id="p2"></div>
+  <div class="preview" id="p3"></div>
+</div>
+<div id="board"></div>
+<div id="confirm-overlay">
+  <div id="confirm-box">
+    <p id="confirm-msg"></p>
+    <div class="btn-row">
+      <button class="btn-cancel" onclick="confirmReply(false)">Keep playing</button>
+      <button onclick="confirmReply(true)">New game</button>
+    </div>
+  </div>
+</div>
+
+<div id="overlay">
+  <div id="banner">
+    <div class="banner-title">GAME OVER</div>
+    <div class="banner-score-label">Final Score</div>
+    <div class="banner-score" id="bannerScore">0</div>
+    <div class="banner-best" id="bannerBest"></div>
+    <button onclick="newGame()">Play Again</button>
+  </div>
+</div>
+
+<script>
+// ── Load config with safe defaults ─────────────────────────────
+const C = (typeof GAME_CONFIG === 'object' && GAME_CONFIG) || {};
+const cfgBoard  = C.board  || {};
+const cfgRules  = C.rules  || {};
+const cfgTheme  = C.theme  || {};
+const cfgAnim   = C.animation || {};
+
+const clamp = (v, min, max, dflt) =>
+  (Number.isFinite(v) && v >= min && v <= max) ? v : dflt;
+
+let SIZE   = clamp(cfgBoard.size, 5, 20, 9);   // mutable — player can change it
+const SIZE_MIN = clamp(cfgBoard.sizeMin, 2, 20, 5);
+const SIZE_MAX = clamp(cfgBoard.sizeMax, SIZE_MIN, 20, 14);
+// Keep initial SIZE within [SIZE_MIN, SIZE_MAX]
+SIZE = Math.max(SIZE_MIN, Math.min(SIZE_MAX, SIZE));
+
+const CELL   = clamp(cfgBoard.cellSize, 24, 100, 52);
+const GAP    = clamp(cfgBoard.gap, 0, 20, 4);
+const LINE_LEN = clamp(cfgRules.lineLength, 4, 9, 5);
+const SPAWN  = clamp(cfgRules.spawnPerMove, 1, 9, 3);
+const START  = clamp(cfgRules.startingBubbles, 0, 30, 5);
+const N_COLORS = clamp(cfgRules.colorCount, 3, (C.palette || []).length || 7, 7);
+const PTS     = clamp(cfgRules.pointsPerBubble, 1, 1000, 10);
+const BONUS   = clamp(cfgRules.lengthBonus, 0, 1000, 10);
+const DIAGONALS = cfgRules.diagonalLines !== false;
+const PALETTE  = (Array.isArray(C.palette) && C.palette.length >= 3)
+  ? C.palette.slice(0, N_COLORS)
+  : null;
+// built-in fallback palette
+const DEFAULT_PALETTE = [
+  'radial-gradient(circle at 30% 30%, #ff9aa2, #e74c3c)',
+  'radial-gradient(circle at 30% 30%, #a8e6ff, #2980b9)',
+  'radial-gradient(circle at 30% 30%, #ffe69b, #f1c40f)',
+  'radial-gradient(circle at 30% 30%, #b8ff9b, #27ae60)',
+  'radial-gradient(circle at 30% 30%, #e0b3ff, #8e44ad)',
+  'radial-gradient(circle at 30% 30%, #ffb3d9, #d63f8c)',
+  'radial-gradient(circle at 30% 30%, #ffffff, #95a5a6)',
+];
+const COLORS = PALETTE || DEFAULT_PALETTE.slice(0, N_COLORS);
+
+// ── Apply theme ────────────────────────────────────────────────
+(function applyTheme() {
+  const t = cfgTheme;
+  const b = t.banner || {};
+  const root = document.documentElement.style;
+
+  // General theme
+  if (t.background)   root.setProperty('--bg', t.background);
+  if (t.panel)        root.setProperty('--panel', t.panel);
+  if (t.cell)         root.setProperty('--cell', t.cell);
+  if (t.cellHover)    root.setProperty('--cell-hover', t.cellHover);
+  if (t.cellSelected) root.setProperty('--cell-selected', t.cellSelected);
+  if (t.scoreColor)   root.setProperty('--score', t.scoreColor);
+  if (t.buttonColor)  root.setProperty('--button', t.buttonColor);
+  if (t.buttonHover)  root.setProperty('--button-hover', t.buttonHover);
+  root.setProperty('--cell-size', CELL + 'px');
+  root.setProperty('--gap', GAP + 'px');
+  root.setProperty('--board-cells', SIZE);
+
+  // Banner
+  if (b.backdropColor)  root.setProperty('--banner-overlay',  b.backdropColor);
+  if (b.backgroundFrom) root.setProperty('--banner-bg-from',  b.backgroundFrom);
+  if (b.backgroundTo)   root.setProperty('--banner-bg-to',    b.backgroundTo);
+  if (b.scoreColor)     root.setProperty('--banner-score',    b.scoreColor);
+
+  // Derive banner glow colors from overlayColor + glowStrength
+  const hex = (b.overlayColor || '#e94560').trim();
+  const strength = typeof b.glowStrength === 'number'
+    ? Math.max(0, Math.min(100, b.glowStrength)) / 100
+    : 0.5;
+  // Convert hex to rgb for rgba() usage
+  const rgb = hexToRgb(hex);
+  if (rgb) {
+    const { r, g, bl } = rgb;
+    root.setProperty('--banner-color',      hex);
+    root.setProperty('--banner-glow-near',  `rgba(${r},${g},${bl},${(strength * 1.0).toFixed(2)})`);
+    root.setProperty('--banner-glow-far',   `rgba(${r},${g},${bl},${(strength * 0.6).toFixed(2)})`);
+    root.setProperty('--banner-glow-text1', `rgba(${r},${g},${bl},${(strength * 1.6).toFixed(2)})`);
+    root.setProperty('--banner-glow-text2', `rgba(${r},${g},${bl},${(strength * 0.8).toFixed(2)})`);
+    root.setProperty('--banner-glow-pulse', `rgba(${r},${g},${bl},1)`);
+    root.setProperty('--banner-glow-puls2', `rgba(${r},${g},${bl},${(strength * 1.4).toFixed(2)})`);
+  }
+
+  document.getElementById('title').textContent = t.title || '🫧 BUBBLE LINES';
+  if (t.showNextPreview === false) document.getElementById('next').style.display = 'none';
+  if (t.showBestScore !== false)   document.getElementById('bestWrap').style.display = '';
+  // Size picker
+  if (t.showSizePicker !== false) {
+    const picker = document.getElementById('size-picker');
+    picker.style.display = '';
+    const sel = document.getElementById('size-select');
+    for (let s = SIZE_MIN; s <= SIZE_MAX; s++) {
+      const opt = document.createElement('option');
+      opt.value = s;
+      opt.textContent = s + ' × ' + s;
+      if (s === SIZE) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  }
+})();
+
+// Parse a CSS hex color (#rgb, #rrggbb) into {r,g,bl}
+function hexToRgb(hex) {
+  const s = hex.replace('#', '');
+  const full = s.length === 3
+    ? s.split('').map(c => c + c).join('')
+    : s;
+  const n = parseInt(full, 16);
+  if (isNaN(n)) return null;
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, bl: n & 255 };
+}
+
+// ── Game state ─────────────────────────────────────────────────
+let grid;        // SIZE × SIZE array: null or color index
+let nextColors; // upcoming preview colors (length = SPAWN)
+let score = 0;
+let best = 0;
+let selected = null;
+let busy = false;
+
+const PREVIEW_COUNT = 3;
+const boardEl = document.getElementById('board');
+const scoreEl = document.getElementById('score-el');
+if (cfgTheme.showBestScore !== false) {
+  best = Number(localStorage.getItem('bubbles-best-' + SIZE + 'x' + LINE_LEN) || 0);
+  document.getElementById('best').textContent = best;
+}
+
+function idx(r, c) { return r * SIZE + c; }
+function cellEl(r, c) { return boardEl.children[idx(r, c)]; }
+function inBoard(r, c) { return r >= 0 && r < SIZE && c >= 0 && c < SIZE; }
+
+function newGame() {
+  grid = Array.from({length: SIZE}, () => Array(SIZE).fill(null));
+  score = 0;
+  selected = null;
+  busy = false;
+  scoreEl.textContent = 0;
+  scoreEl.classList.remove('score-pop');
+  document.getElementById('overlay').classList.remove('show');
+  // keep best score per board size
+  if (cfgTheme.showBestScore !== false) {
+    best = Number(localStorage.getItem('bubbles-best-' + SIZE + 'x' + LINE_LEN) || 0);
+    document.getElementById('best').textContent = best;
+  }
+  // update grid CSS vars in case SIZE changed
+  document.documentElement.style.setProperty('--board-cells', SIZE);
+  nextColors = [];
+  buildBoard();
+  rollNext();
+  spawn(START);
+}
+
+// ── Board size picker ──────────────────────────────────────────
+let pendingSize = null;  // size chosen while game is in progress
+
+function onSizeChange(sel) {
+  const chosen = Number(sel.value);
+  if (chosen === SIZE) return;
+  // is there an active game? (at least one bubble placed and score or bubbles exist)
+  const active = score > 0 || emptyCells().length < SIZE * SIZE - START;
+  if (active) {
+    pendingSize = chosen;
+    document.getElementById('confirm-msg').innerHTML =
+      'Switch to a <strong>' + chosen + ' × ' + chosen + '</strong> board?<br>'
+      + 'Your current game will be lost.';
+    document.getElementById('confirm-overlay').classList.add('show');
+  } else {
+    applyNewSize(chosen);
+  }
+}
+
+function confirmReply(yes) {
+  document.getElementById('confirm-overlay').classList.remove('show');
+  if (yes && pendingSize !== null) {
+    applyNewSize(pendingSize);
+  } else {
+    // revert the select back to the current size
+    document.getElementById('size-select').value = SIZE;
+  }
+  pendingSize = null;
+}
+
+function applyNewSize(newSize) {
+  SIZE = newSize;
+  document.getElementById('size-select').value = SIZE;
+  newGame();
+}
+
+function randColor() { return Math.floor(Math.random() * N_COLORS); }
+
+function emptyCells() {
+  const cells = [];
+  for (let r = 0; r < SIZE; r++)
+    for (let c = 0; c < SIZE; c++)
+      if (grid[r][c] === null) cells.push([r, c]);
+  return cells;
+}
+
+function rollNext() {
+  nextColors = Array.from({length: PREVIEW_COUNT}, randColor);
+  for (let i = 0; i < PREVIEW_COUNT; i++) {
+    const el = document.getElementById('p' + (i+1));
+    if (el) el.style.background = COLORS[nextColors[i]];
+  }
+}
+
+function spawn(count) {
+  const colors = [];
+  for (let i = 0; i < count; i++) {
+    colors.push(nextColors.length ? nextColors.shift() : randColor());
+  }
+  // refill preview queue
+  while (nextColors.length < PREVIEW_COUNT) nextColors.push(randColor());
+  for (let i = 0; i < PREVIEW_COUNT; i++) {
+    const el = document.getElementById('p' + (i+1));
+    if (el) el.style.background = COLORS[nextColors[i]];
+  }
+  for (const color of colors) {
+    const empty = emptyCells();
+    if (!empty.length) break;
+    const [r, c] = empty[Math.floor(Math.random() * empty.length)];
+    grid[r][c] = color;
+    placeBubble(r, c, true);
+    const line = findLine(r, c);
+    if (line.length >= LINE_LEN) clearLine(line);
+  }
+  // after all spawns: if the board is completely full, it's game over
+  if (emptyCells().length === 0) {
+    gameOver();
+  }
+}
+
+// BFS pathfinding: returns path of [r,c] or null
+function findPath(r1, c1, r2, c2) {
+  const prev = {};
+  const queue = [[r1, c1]];
+  const visited = new Set([idx(r1, c1)]);
+  while (queue.length) {
+    const [r, c] = queue.shift();
+    if (r === r2 && c === c2) {
+      const path = [[r, c]];
+      let key = idx(r, c);
+      while (prev[key] !== undefined) {
+        key = prev[key];
+        path.unshift([Math.floor(key / SIZE), key % SIZE]);
+      }
+      return path;
+    }
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = r + dr, nc = c + dc;
+      if (inBoard(nr, nc) && grid[nr][nc] === null && !visited.has(idx(nr, nc))) {
+        visited.add(idx(nr, nc));
+        prev[idx(nr, nc)] = idx(r, c);
+        queue.push([nr, nc]);
+      }
+    }
+  }
+  return null;
+}
+
+// find all same-colored lines through (r,c)
+function findLine(r, c) {
+  const color = grid[r][c];
+  if (color === null) return [];
+  const dirs = [[0,1],[1,0]];
+  if (DIAGONALS) dirs.push([1,1],[1,-1]);
+  let all = [];
+  for (const [dr, dc] of dirs) {
+    const line = [[r, c]];
+    for (const dir of [1, -1]) {
+      let nr = r + dr * dir, nc = c + dc * dir;
+      while (inBoard(nr, nc) && grid[nr][nc] === color) {
+        line.push([nr, nc]);
+        nr += dr * dir; nc += dc * dir;
+      }
+    }
+    if (line.length >= LINE_LEN) all = all.concat(line);
+  }
+  return all;
+}
+
+function clearLine(cells) {
+  const unique = new Set(cells.map(([r, c]) => idx(r, c)));
+  for (const key of unique) {
+    const r = Math.floor(key / SIZE), c = key % SIZE;
+    grid[r][c] = null;
+    removeBubble(r, c);
+  }
+  const n = unique.size;
+  score += n * PTS + Math.max(0, n - LINE_LEN) * BONUS;
+  scoreEl.textContent = score;
+  // pop animation on score
+  scoreEl.classList.remove('score-pop');
+  void scoreEl.offsetWidth; // reflow to restart animation
+  scoreEl.classList.add('score-pop');
+  if (cfgTheme.showBestScore !== false && score > best) {
+    best = score;
+    localStorage.setItem('bubbles-best-' + SIZE + 'x' + LINE_LEN, best);
+    document.getElementById('best').textContent = best;
+  }
+}
+
+// ms per path step — shorter = faster travel
+const STEP_MS = clamp(cfgAnim.stepMs, 10, 200, 45);
+
+function onCellClick(r, c) {
+  if (busy) return;
+  if (selected) {
+    const [sr, sc] = selected;
+    if (r === sr && c === sc) { deselect(); return; }
+    if (grid[r][c] !== null) { select(r, c); return; }
+    const path = findPath(sr, sc, r, c);
+    if (!path) { shake(); return; }
+
+    busy = true;
+    const color = grid[sr][sc];
+
+    // hide the source bubble while the traveller is in flight
+    cellEl(sr, sc).querySelector('.bubble').style.opacity = '0';
+    clearSelection();
+
+    animatePath(path, color, () => {
+      // commit move
+      grid[sr][sc] = null;
+      removeBubble(sr, sc);
+      grid[r][c] = color;
+      placeBubble(r, c, false);
+
+      const line = findLine(r, c);
+      if (line.length >= LINE_LEN) {
+        clearLine(line);
+        busy = false;
+        return;
+      }
+      spawn(SPAWN);
+      busy = false;
+    });
+  } else {
+    if (grid[r][c] !== null) select(r, c);
+  }
+}
+
+// Returns the pixel centre of cell (r,c) relative to the board's padding origin
+function cellCenter(r, c) {
+  const pad = 10; // board padding in px
+  const step = CELL + GAP;
+  return {
+    x: pad + c * step + CELL / 2,
+    y: pad + r * step + CELL / 2,
+  };
+}
+
+// Animate a bubble along `path` (array of [r,c]), then call `done`.
+function animatePath(path, color, done) {
+  const bubSize = CELL - 12;
+  const t = document.createElement('div');
+  t.className = 'bubble-traveller';
+  t.style.background = COLORS[color];
+  t.style.width  = bubSize + 'px';
+  t.style.height = bubSize + 'px';
+
+  // position at first cell (no transition yet)
+  const start = cellCenter(path[0][0], path[0][1]);
+  t.style.left = (start.x - bubSize / 2) + 'px';
+  t.style.top  = (start.y - bubSize / 2) + 'px';
+  t.style.transform  = 'translate(0,0)';
+  t.style.transition = 'none';
+  boardEl.appendChild(t);
+
+  let step = 0;
+
+  function next() {
+    step++;
+    if (step >= path.length) {
+      t.remove();
+      done();
+      return;
+    }
+    const { x, y } = cellCenter(path[step][0], path[step][1]);
+    // use a CSS transform so only one transitionend fires per step
+    const dx = x - start.x;
+    const dy = y - start.y;
+    t.style.transition = `transform ${STEP_MS}ms linear`;
+    t.style.transform  = `translate(${dx}px, ${dy}px)`;
+  }
+
+  t.addEventListener('transitionend', next);
+
+  // kick off: force a reflow so the initial position is painted, then move to step 1
+  void t.offsetWidth;
+  next();
+}
+
+function select(r, c) {
+  if (selected) clearSelection();
+  selected = [r, c];
+  cellEl(r, c).querySelector('.bubble')?.classList.add('selected');
+}
+
+function deselect() {
+  clearSelection();
+}
+
+function clearSelection() {
+  if (!selected) return;
+  const [r, c] = selected;
+  cellEl(r, c).querySelector('.bubble')?.classList.remove('selected');
+  selected = null;
+}
+
+function shake() {
+  document.body.style.transition = 'transform .1s';
+  document.body.style.transform = 'translateX(4px)';
+  setTimeout(() => document.body.style.transform = '', 100);
+}
+
+function gameOver() {
+  document.getElementById('bannerScore').textContent = score;
+  const bestEl = document.getElementById('bannerBest');
+  if (cfgTheme.showBestScore !== false) {
+    bestEl.innerHTML = score >= best
+      ? '🏆 New best score!'
+      : 'Best: <span>' + best + '</span>';
+  } else {
+    bestEl.textContent = '';
+  }
+  document.getElementById('overlay').classList.add('show');
+}
+
+// ── DOM helpers ────────────────────────────────────────────────
+
+// Called once per game to create the fixed grid of cell divs.
+function buildBoard() {
+  boardEl.innerHTML = '';
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.addEventListener('click', ((row, col) => () => onCellClick(row, col))(r, c));
+      boardEl.appendChild(cell);
+    }
+  }
+}
+
+// Add (or refresh) a bubble element in a cell.
+function placeBubble(r, c, animate) {
+  const cell = cellEl(r, c);
+  // remove any existing bubble first (switch-selection scenario)
+  cell.querySelector('.bubble')?.remove();
+  if (grid[r][c] === null) return;
+  const b = document.createElement('div');
+  b.className = 'bubble';
+  b.style.background = COLORS[grid[r][c]];
+  if (!animate) b.style.animation = 'none';  // skip pop for moved bubbles
+  cell.appendChild(b);
+}
+
+// Remove the bubble element from a cell.
+function removeBubble(r, c) {
+  cellEl(r, c).querySelector('.bubble')?.remove();
+}
+
+newGame();
+</script>
+</body>
+</html>
