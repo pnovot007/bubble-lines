@@ -105,6 +105,8 @@
     height: calc(var(--cell-size) - 12px);
     border-radius: 50%;
     background-size: cover;
+  }
+  .bubble.new {
     animation: pop .18s ease-out;
   }
   /* The bubble that physically travels across the board */
@@ -638,7 +640,7 @@ function cellCenter(r, c) {
   };
 }
 
-// Animate a bubble along `path` (array of [r,c]), then call `done`.
+// Animate a bubble along `path` (array of [r,c]), then call `done` exactly once.
 function animatePath(path, color, done) {
   const bubSize = CELL - 12;
   const t = document.createElement('div');
@@ -656,16 +658,18 @@ function animatePath(path, color, done) {
   boardEl.appendChild(t);
 
   let step = 0;
+  let finished = false;   // guard against transitionend firing after removal
 
   function next() {
+    if (finished) return;
     step++;
     if (step >= path.length) {
+      finished = true;
       t.remove();
       done();
       return;
     }
     const { x, y } = cellCenter(path[step][0], path[step][1]);
-    // use a CSS transform so only one transitionend fires per step
     const dx = x - start.x;
     const dy = y - start.y;
     t.style.transition = `transform ${STEP_MS}ms linear`;
@@ -733,13 +737,11 @@ function buildBoard() {
 // Add (or refresh) a bubble element in a cell.
 function placeBubble(r, c, animate) {
   const cell = cellEl(r, c);
-  // remove any existing bubble first (switch-selection scenario)
   cell.querySelector('.bubble')?.remove();
   if (grid[r][c] === null) return;
   const b = document.createElement('div');
-  b.className = 'bubble';
+  b.className = 'bubble' + (animate ? ' new' : '');
   b.style.background = COLORS[grid[r][c]];
-  if (!animate) b.style.animation = 'none';  // skip pop for moved bubbles
   cell.appendChild(b);
 }
 
